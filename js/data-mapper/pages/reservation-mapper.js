@@ -112,9 +112,36 @@ class ReservationMapper extends BaseDataMapper {
         if (!this.isDataLoaded || !this.data.property) return;
 
         const el = this.safeSelect('[data-usage-guide]');
-        if (el && this.data.property.usageGuide) {
-            el.innerHTML = this._formatTextWithLineBreaks(this.data.property.usageGuide);
+        // ⚠️ usageGuide 뒤에 붙는 채널 문구 블록은 걷어낸다 (_stripChannelBlocks)
+        const usageGuide = this._stripChannelBlocks(this.data.property.usageGuide);
+        if (el && usageGuide) {
+            el.innerHTML = this._formatTextWithLineBreaks(usageGuide);
         }
+    }
+
+    /**
+     * 이용안내에서 채널 전용 블록 걷어내기
+     *
+     * 어드민은 블록정보 탭의 켜진 블록을 `[블록명]\n내용` 으로 이어 붙여 `property.usageGuide` 를 만든다.
+     * 2026-12-04 에 생긴 Trip 채널 문구 블록 4개(소개 · 예약안내 · 교통정보 · 시설안내(에어비앤비))도
+     * 어드민이 빼지 않아 이용안내 뒤에 붙고, 앞 블록(입퇴실 · 인원추가 · 바베큐 · 애견)을 되풀이해
+     * 홈페이지 이용안내가 중복으로 보였다(2026-12-07).
+     * ⚠️ 블록 머리(`[블록명]`)는 첫 줄이거나 빈 줄 바로 다음 줄이다 — 블록 안 소제목은 머리로 보지 않는다.
+     */
+    _stripChannelBlocks(value) {
+        if (value === null || value === undefined) return value;
+        const titles = ['소개', '예약안내', '교통정보', '시설안내(에어비앤비)'];
+        const lines = String(value).replace(/\r\n?/g, '\n').split('\n');
+        const out = [];
+        let skipping = false;
+        lines.forEach((line, i) => {
+            const m = /^\[(.+)\]$/.exec(line.trim());
+            if (m && (i === 0 || lines[i - 1].trim() === '')) {
+                skipping = titles.includes(m[1].trim());
+            }
+            if (!skipping) out.push(line);
+        });
+        return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
     /**
